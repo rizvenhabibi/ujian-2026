@@ -568,7 +568,7 @@
     // KONFIGURASI KEAMANAN
     // ============================================================
     const maxCheats = 2;
-    const PIN_PANITIA = "LM123"; // GANTI dengan PIN rahasia Anda
+    const PIN_PANITIA = "KM123"; // GANTI dengan PIN rahasia Anda
 
     // ============================================================
     // STATE
@@ -751,24 +751,52 @@
     }
 
     // ============================================================
-    // FITUR KEAMANAN
+    // FITUR KEAMANAN (VERSI REVISI - ANTI FALSE POSITIVE)
     // ============================================================
     function aktifkanFiturKeamanan() {
-      document.addEventListener('fullscreenchange', checkFullscreen);
-      document.addEventListener('webkitfullscreenchange', checkFullscreen);
+      let isRedirecting = false; // Penanda proses redirect form / interaksi iframe
 
+      // 1. Deteksi Fullscreen (Diberi jeda 1.5 detik agar tidak bentrok saat loading)
+      const handleFullscreenChange = () => {
+        if (!isExamRunning || isRedirecting) return;
+        const isFull = document.fullscreenElement || document.webkitFullscreenElement;
+        if (!isFull) {
+          setTimeout(() => {
+            const isStillFull = document.fullscreenElement || document.webkitFullscreenElement;
+            if (!isStillFull && !isRedirecting) catatPelanggaran();
+          }, 1500);
+        }
+      };
+
+      document.addEventListener('fullscreenchange', handleFullscreenChange);
+      document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+
+      // 2. Deteksi Pindah Tab (Diberi jeda 0.5 detik)
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden && isExamRunning) catatPelanggaran();
+        if (document.hidden && isExamRunning && !isRedirecting) {
+          setTimeout(() => {
+            if (document.hidden && !isRedirecting) catatPelanggaran();
+          }, 500);
+        }
       });
 
+      // 3. Deteksi Klik keluar iframe (Blur)
+      window.addEventListener('blur', () => {
+        // Jika siswa sedang mengklik area iframe (mengisi/submit form), matikan proteksi sementara
+        if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+          isRedirecting = true; 
+          setTimeout(() => { isRedirecting = false; }, 3000); // Nyalakan lagi setelah 3 detik
+        }
+      });
+
+      // 4. Proteksi Zoom & Keyboard
       document.addEventListener('touchmove', function(e) {
         if (isExamRunning && e.scale !== 1) e.preventDefault();
       }, { passive: false });
 
       document.addEventListener('keydown', function(e) {
         if (e.key === "F12") { e.preventDefault(); return false; }
-        if (e.ctrlKey && e.shiftKey &&
-            ['I','C','J','i','c','j'].includes(e.key)) {
+        if (e.ctrlKey && e.shiftKey && ['I','C','J','i','c','j'].includes(e.key)) {
           e.preventDefault(); return false;
         }
         if (e.ctrlKey && ['s','S','p','P','u','U'].includes(e.key)) {
@@ -776,7 +804,7 @@
         }
         if (e.key === "PrintScreen" || e.keyCode === 44) {
           e.preventDefault();
-          catatPelanggaran();
+          if (!isRedirecting) catatPelanggaran();
           alert("Dilarang keras mengambil Screenshot!");
           return false;
         }
